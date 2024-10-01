@@ -14,7 +14,6 @@
 -- limitations under the License.
 
 INCLUDE PERFETTO MODULE callstacks.stack_profile;
-INCLUDE PERFETTO MODULE graphs.scan;
 
 CREATE PERFETTO MACRO _linux_perf_callstacks_for_samples(
   samples TableOrSubquery
@@ -42,14 +41,7 @@ AS
 );
 
 CREATE PERFETTO TABLE _linux_perf_raw_callstacks AS
-SELECT
-  c.id,
-  c.parent_id,
-  c.name,
-  c.mapping_name,
-  c.source_file,
-  c.line_number,
-  c.self_count AS self_count
+SELECT *
 FROM _linux_perf_callstacks_for_samples!(
   (SELECT p.callsite_id FROM perf_sample p)
 ) c
@@ -86,31 +78,9 @@ CREATE PERFETTO TABLE linux_perf_samples_summary_tree(
   cumulative_count INT
 ) AS
 SELECT r.*, a.cumulative_count
-FROM _graph_aggregating_scan!(
-  (
-    SELECT id AS source_node_id, parent_id AS dest_node_id
-    FROM _linux_perf_raw_callstacks
-    WHERE parent_id IS NOT NULL
-  ),
-  (
-    SELECT p.id, p.self_count AS cumulative_count
-    FROM _linux_perf_raw_callstacks p
-    LEFT JOIN _linux_perf_raw_callstacks c ON c.parent_id = p.id
-    WHERE c.id IS NULL
-  ),
-  (cumulative_count),
-  (
-    WITH agg AS (
-      SELECT t.id, SUM(t.cumulative_count) AS child_count
-      FROM $table t
-      GROUP BY t.id
-    )
-    SELECT
-      a.id,
-      a.child_count + r.self_count as cumulative_count
-    FROM agg a
-    JOIN _linux_perf_raw_callstacks r USING (id)
-  )
-) a
+FROM _callstacks_self_to_cumulative!((
+  SELECT id, parent_id, self_count
+  FROM _linux_perf_raw_callstacks
+)) a
 JOIN _linux_perf_raw_callstacks r USING (id)
 ORDER BY r.id;
