@@ -13,3 +13,5 @@
 -- See the License for the specific language governing permissions and
 -- limitations under the License.
 --
+
+INCLUDE PERFETTO MODULE deprecated.v42.common.slices;
